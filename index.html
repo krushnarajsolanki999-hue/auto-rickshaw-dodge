@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#100d21">
+  <meta name="theme-color" content="#100f17">
   <meta name="description" content="Drive a neon auto-rickshaw through an Indian night highway. Dodge traffic, grab chai and run up your fare.">
   <title>Auto Rickshaw Dodge</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script defer src="engine.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="fx.js"></script>
+  <script defer src="renderer.js"></script>
   <script defer src="scene.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
   <main class="cabinet">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">◆</span> AUTO RICKSHAW <strong>DODGE</strong></div>
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Auto Rickshaw <strong>Dodge</strong></span></h1>
       <div class="actions">
         <button id="mute" type="button" aria-pressed="false">Sound on</button>
         <button id="pause" type="button" disabled>Pause</button>
@@ -26,16 +29,53 @@
       <canvas id="road" aria-label="Three-lane night highway. Swipe or tap either side to steer.">
         Your browser needs HTML Canvas to play.
       </canvas>
-      <div class="hud">
-        <div class="meter"><span>Fare meter</span><strong id="fare">₹0</strong></div>
-        <div class="meter best"><span>Best fare</span><strong id="best">₹0</strong></div>
+      <div class="hud" aria-label="Fare meter">
+        <div class="fare-face">
+          <div class="fare-strip">
+            <span id="hired" class="hired">Vacant</span>
+            <span class="best">Best <strong id="best">₹0</strong></span>
+          </div>
+          <div class="fare-display">
+            <span class="meter-label">Fare</span>
+            <strong id="fare">₹0</strong>
+          </div>
+        </div>
+        <div class="trip-face">
+          <div class="route" aria-label="Current route">
+            <strong id="biome">City Lights</strong>
+            <span id="distance">0 m</span>
+          </div>
+          <span id="streak" class="streak">Streak 0×</span>
+          <div class="chai">
+            <label for="chai">Chai</label>
+            <progress id="chai" max="5" value="0"></progress>
+            <span id="shield"></span>
+          </div>
+        </div>
       </div>
-      <div id="notice" class="notice" aria-hidden="true"></div>
-      <div id="power" class="power" hidden></div>
-      <div id="overlay" class="overlay">
-        <div class="panel">
-          <h1 id="title">Night shift</h1>
-          <p id="message">Dodge traffic, collect coins and grab chai for a shield and a five-second boost.</p>
+      <div id="overlay" class="overlay" data-mode="ready">
+        <div class="overlay-card">
+          <section id="panel" class="panel" aria-labelledby="title">
+            <h2 id="title">Night shift</h2>
+            <p id="message">Dodge traffic, collect coins and grab chai for a shield and a five-second boost.</p>
+          </section>
+          <section id="receipt" class="receipt" aria-labelledby="receipt-title" hidden>
+            <header class="receipt-heading">
+              <span>Auto Rickshaw Dodge</span>
+              <h2 id="receipt-title">Fare receipt</h2>
+            </header>
+            <dl class="receipt-lines">
+              <div><dt>Base fare</dt><dd id="baseFare">₹0</dd></div>
+              <div><dt>Coins</dt><dd id="coinFare">₹0</dd></div>
+              <div><dt>Near misses</dt><dd id="nearFare">₹0</dd></div>
+              <div><dt>Max streak</dt><dd id="maxStreak">0×</dd></div>
+              <div><dt>Best fare</dt><dd id="receiptBest">₹0</dd></div>
+              <div><dt>Biome reached</dt><dd id="receiptBiome">City Lights</dd></div>
+            </dl>
+            <dl class="receipt-total">
+              <dt>Total fare</dt><dd id="totalFare">₹0</dd>
+            </dl>
+          </section>
           <button id="play" class="primary" type="button">Start ride</button>
         </div>
       </div>

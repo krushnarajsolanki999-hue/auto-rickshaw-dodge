@@ -15,6 +15,7 @@
       state = {
         lane: 1, position: 1, seconds: 0, distance: 0, nextRow: 1.1,
         fare: 0, speed: 0.29, shield: 0, boost: 0, dead: false,
+        coins: 0, nearMisses: 0, streak: 0, maxStreak: 0, coinStreak: 0,
         entities: [entity("coin", 1, 0.16), entity("bus", 0, 0.02)],
       };
       return state;
@@ -38,10 +39,14 @@
       }
     }
 
-    function step(dt) {
+    function step(dt, onEvent) {
       if (state.dead || dt <= 0) return [];
       dt = Math.min(dt, 0.05);
       const events = [];
+      function emit(name, item) {
+        events.push(name);
+        onEvent?.(name, Math.sign(item.lane - state.position));
+      }
       state.seconds += dt;
       state.boost = Math.max(0, state.boost - dt);
       state.speed = Math.min(0.64, 0.29 + state.seconds * 0.0036) + (state.boost ? 0.105 : 0);
@@ -55,10 +60,11 @@
         state.nextRow += Math.max(0.32, 0.52 - state.seconds * 0.0024);
       }
 
+      let passedObstacle = false;
       for (const item of state.entities) {
         const oldZ = item.z;
         item.z += travel;
-        if (item.done || item.z < HIT_START || oldZ > HIT_END) continue;
+        if (item.done || item.z < HIT_START || oldZ >= HIT_END) continue;
         const first = clamp((HIT_START - oldZ) / travel, 0, 1);
         const last = clamp((HIT_END - oldZ) / travel, 0, 1);
         const from = oldPosition + (state.position - oldPosition) * first - item.lane;
@@ -70,27 +76,36 @@
           item.done = true;
           if (item.kind === "coin") {
             state.fare += 25;
-            events.push("coin");
+            state.coins++;
+            state.coinStreak++;
+            emit("coin", item);
           } else if (item.kind === "chai") {
             state.shield = 1;
             state.boost = 5;
-            events.push("chai");
+            emit("chai", item);
           } else if (state.shield) {
             state.shield = 0;
-            events.push("shield");
+            state.streak = state.coinStreak = 0;
+            emit("shield", item);
           } else {
             state.dead = true;
-            events.push("crash");
+            emit("crash", item);
             break;
           }
         } else if (!pickup && separation <= 1.12) {
           item.adjacent = true;
         }
-        if (!pickup && !item.done && item.adjacent && item.z >= HIT_END) {
+        if (item.done || item.z < HIT_END) continue;
+        if (item.kind === "coin") state.coinStreak = 0;
+        if (!pickup) passedObstacle = true;
+        if (!pickup && item.adjacent) {
           state.fare += 15;
-          events.push("near");
+          state.nearMisses++;
+          state.maxStreak = Math.max(state.maxStreak, ++state.streak);
+          emit("near", item);
         }
       }
+      if (passedObstacle && !events.includes("near")) state.streak = 0;
       state.entities = state.entities.filter(item => !item.done && item.z < 1.19);
       return events;
     }

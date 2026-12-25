@@ -8,10 +8,16 @@
   const fareFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
   const money = value => "₹" + fareFormat.format(Math.floor(value));
   const storageKey = "auto-rickshaw-dodge.best";
-  const notice = get("notice");
+  const audio = new AudioEngine();
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let fx = createRideFX(motion.matches);
   let mode = "ready", best = 0, savedBest = 0, muted = false;
-  let audio, master, previousTime, accumulator = 0, gesture;
+  let previousTime, accumulator = 0, gesture;
   const frameStep = 1 / 120;
+  const buffered = [];
+  const biomes = ["Mumbai", "Konkan", "Ghats"];
+  const metres = () => Math.floor(game.state.distance * 50);
+  const region = () => Math.floor(metres() / 500) % biomes.length;
 
   try {
     const saved = Number(localStorage.getItem(storageKey));
@@ -28,100 +34,81 @@
     savedBest = best;
   }
 
-  function enableAudio() {
-    if (muted) return;
-    try {
-      if (!audio) {
-        const Context = window.AudioContext || window.webkitAudioContext;
-        if (!Context) return;
-        audio = new Context();
-        master = audio.createGain();
-        master.connect(audio.destination);
-      }
-      if (audio.state === "suspended") audio.resume().catch(() => {});
-    } catch { /* The game remains playable on devices without audio. */ }
-  }
-
-  function tone(type, start, end, duration, volume, delay = 0) {
-    if (!master || muted || audio.state !== "running") return;
-    const now = audio.currentTime + delay;
-    const oscillator = audio.createOscillator();
-    const envelope = audio.createGain();
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(start, now);
-    oscillator.frequency.exponentialRampToValueAtTime(end, now + duration);
-    envelope.gain.setValueAtTime(.0001, now);
-    envelope.gain.exponentialRampToValueAtTime(volume, now + .013);
-    envelope.gain.exponentialRampToValueAtTime(.0001, now + duration);
-    oscillator.connect(envelope).connect(master);
-    oscillator.start(now);
-    oscillator.stop(now + duration + .01);
-  }
-
-  function sound(event) {
-    if (event === "coin" || event === "chai") {
-      tone("sine", 710, 920, .12, .15);
-      tone("triangle", 990, 1330, .17, .09, .065);
-    } else if (event === "crash" || event === "shield") {
-      tone("sawtooth", 105, 29, .29, .15);
-      tone("triangle", 160, 41, .18, .17);
-    } else if (event === "horn") {
-      tone("triangle", 390, 345, .16, .17);
-      tone("square", 472, 420, .14, .035);
-    }
+  function write(id, value) {
+    const node = get(id);
+    if (node.textContent !== value) node.textContent = value;
   }
 
   function hud() {
     const state = game.state;
     best = Math.max(best, Math.floor(state.fare));
-    const power = get("power");
-    const effects = [];
-    if (state.shield) effects.push("Chai shield");
-    if (state.boost) effects.push(`Boost ${Math.ceil(state.boost)}s`);
-    power.hidden = !effects.length;
-    power.textContent = effects.join(" · ");
-    get("fare").textContent = money(state.fare);
-    get("best").textContent = money(best);
+    write("fare", money(state.fare));
+    write("best", money(best));
+    write("hired", { ready: "VACANT", running: "HIRED", paused: "PAUSED",
+      dying: "STOPPED", over: "VACANT" }[mode]);
+    write("distance", metres() + " m");
+    write("biome", biomes[region()]);
+    write("streak", "Streak ×" + state.streak);
+    get("chai").value = state.boost;
+    write("shield", state.shield ? "Shield on" : "No shield");
+  }
+
+  function receipt() {
+    const state = game.state;
+    const coins = state.coins * 25;
+    const near = state.nearMisses * 15;
+    write("baseFare", money(Math.floor(state.fare) - coins - near));
+    write("coinFare", money(coins));
+    write("nearFare", money(near));
+    write("maxStreak", "×" + state.maxStreak);
+    write("receiptBest", money(best));
+    write("receiptBiome", biomes[region()]);
+    write("totalFare", money(state.fare));
   }
 
   function setMode(next) {
     const active = document.activeElement;
     mode = next;
+    previousTime = undefined;
     accumulator = 0;
+    gesture = null;
     const running = next === "running";
     const paused = next === "paused";
-    get("overlay").hidden = running;
+    const over = next === "over";
+    get("overlay").hidden = running || next === "dying";
+    get("overlay").dataset.mode = next;
+    get("panel").hidden = over;
+    get("receipt").hidden = !over;
     get("pause").disabled = !running && !paused;
-    get("pause").textContent = paused ? "Resume" : "Pause";
-    get("restart").disabled = next === "ready";
+    write("pause", paused ? "Resume" : "Pause");
+    get("restart").disabled = next === "ready" || next === "dying";
     get("left").disabled = get("right").disabled = !running;
-    if (next === "paused") {
-      get("title").textContent = "Ride paused";
-      get("message").textContent = `Current fare ${money(game.state.fare)}`;
-      get("play").textContent = "Resume ride";
-    } else if (next === "over") {
-      get("title").textContent = "Ride over";
-      get("message").textContent = `Final fare ${money(game.state.fare)} · Best ${money(best)}`;
-      get("play").textContent = "Ride again";
+    hud();
+    if (paused) {
+      write("title", "Ride paused");
+      write("message", "Current fare " + money(game.state.fare));
+      write("play", "Resume ride");
+    } else if (over) {
+      receipt();
+      write("play", "Ride again");
     }
-    if (running && active === get("play")) get("pause").focus();
-    if (next === "over" || (paused && active !== get("pause"))) get("play").focus();
+    if (running && active === get("play")) get("pause").focus({ preventScroll: true });
+    if (over || (paused && active !== get("pause"))) get("play").focus({ preventScroll: true });
+    if (next !== "dying") audio.setActive(running);
   }
 
   function start() {
     saveBest();
-    enableAudio();
+    audio.reset();
     game.reset();
-    notice.replaceChildren();
-    hud();
+    fx = createRideFX(motion.matches);
+    buffered.length = 0;
     setMode("running");
   }
 
   function play() {
-    if (mode === "paused") {
-      enableAudio();
-      setMode("running");
-    } else start();
+    if (mode === "paused") setMode("running");
+    else if (mode === "ready" || mode === "over") start();
   }
 
   function togglePause() {
@@ -133,29 +120,17 @@
 
   function steer(direction) {
     if (mode !== "running") return;
-    enableAudio();
-    game.move(direction);
+    if (fx.hitstop > 0) buffered.push(direction);
+    else game.move(direction);
   }
 
-  function announce(message) {
-    const label = document.createElement("span");
-    label.className = "pop";
-    label.textContent = message;
-    notice.replaceChildren(label);
-    label.addEventListener("animationend", () => label.remove(), { once: true });
-  }
-
-  function handleEvents(events) {
-    const messages = { near: "Near miss +₹15", coin: "Coin +₹25", chai: "Chai shield + boost", shield: "Shield absorbed the hit" };
-    for (const event of events) {
-      sound(event);
-      if (event === "crash") {
-        hud();
-        saveBest();
-        setMode("over");
-      } else {
-        announce(messages[event]);
-      }
+  function handleEvent(event, side) {
+    const state = game.state;
+    audio.play(event, side, state.coinStreak);
+    fx.trigger(event, side, state.streak);
+    if (event === "crash") {
+      setMode("dying");
+      saveBest();
     }
   }
 
@@ -166,8 +141,7 @@
   get("right").addEventListener("click", () => steer(1));
   get("mute").addEventListener("click", event => {
     muted = !muted;
-    if (!muted) enableAudio();
-    if (master) master.gain.value = muted ? 0 : 1;
+    audio.setMuted(muted);
     event.currentTarget.textContent = muted ? "Sound off" : "Sound on";
     event.currentTarget.setAttribute("aria-pressed", String(muted));
   });
@@ -178,8 +152,8 @@
       case "arrowleft": case "a": event.preventDefault(); steer(-1); break;
       case "arrowright": case "d": event.preventDefault(); steer(1); break;
       case "escape": case "p": togglePause(); break;
-      case "r": if (mode !== "ready") start(); break;
-      case "h": if (mode === "running") { enableAudio(); sound("horn"); } break;
+      case "r": if (mode !== "ready" && mode !== "dying") start(); break;
+      case "h": if (mode === "running") audio.play("horn"); break;
     }
   });
 
@@ -201,23 +175,56 @@
   });
   canvas.addEventListener("lostpointercapture", () => { gesture = null; });
   document.addEventListener("visibilitychange", () => {
+    previousTime = undefined;
     if (document.hidden && mode === "running") togglePause();
+    if (document.hidden && mode === "dying") setMode("over");
   });
   window.addEventListener("pagehide", saveBest);
+  motion.addEventListener("change", () => {
+    fx.reduced = motion.matches;
+    if (fx.reduced) {
+      fx.particles.length = 0;
+      fx.flash = 0;
+    }
+  });
   new ResizeObserver(scene.resize).observe(canvas);
+
+  function advance(dt) {
+    // Keep wall-clock effects independent of the fixed simulation clock.
+    while (dt > 0 && (mode === "running" || mode === "dying")) {
+      const slice = Math.min(dt, frameStep);
+      dt -= slice;
+      accumulator += fx.advance(slice, game.state.dead);
+      if (mode === "dying") {
+        if (fx.death >= .65) setMode("over");
+        continue;
+      }
+      if (fx.hitstop) continue;
+      if (buffered.length) {
+        for (const direction of buffered) game.move(direction);
+        buffered.length = 0;
+      }
+      while (accumulator >= frameStep && mode === "running" && !fx.hitstop) {
+        accumulator -= frameStep;
+        game.step(frameStep, handleEvent);
+        fx.animate(game.state, frameStep);
+      }
+    }
+  }
 
   function frame(now) {
     const dt = previousTime === undefined ? 0 : Math.min((now - previousTime) / 1000, .05);
     previousTime = now;
-    if (mode === "running") {
-      accumulator += dt;
-      while (mode === "running" && accumulator >= frameStep) {
-        accumulator -= frameStep;
-        handleEvents(game.step(frameStep));
+    if (!document.hidden && (mode === "running" || mode === "dying")) {
+      advance(dt);
+      if (mode === "running") {
+        hud();
+        audio.update(game.state.speed, game.state.boost);
       }
-      hud();
     }
-    scene.draw(game.state, mode === "ready" ? now / 1000 : game.state.seconds);
+    const clock = mode === "ready" ? now / 1000 : game.state.seconds;
+    scene.draw(game.state, clock, fx, region());
+    if (fx.flash && (mode === "running" || mode === "dying")) fx.flash--;
     requestAnimationFrame(frame);
   }
 
