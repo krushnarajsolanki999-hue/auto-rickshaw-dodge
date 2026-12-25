@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#100d21">
+  <meta name="description" content="Drive a neon auto-rickshaw through an Indian night highway. Dodge traffic, grab chai and run up your fare.">
+  <title>Auto Rickshaw Dodge</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="engine.js"></script>
+  <script defer src="scene.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main class="cabinet">
+    <header class="top">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">◆</span> AUTO RICKSHAW <strong>DODGE</strong></div>
+      <div class="actions">
+        <button id="mute" type="button" aria-pressed="false">Sound on</button>
+        <button id="pause" type="button" disabled>Pause</button>
+        <button id="restart" type="button" disabled>Restart</button>
+      </div>
+    </header>
+    <section class="stage" aria-label="Night highway game">
+      <canvas id="road" aria-label="Three-lane night highway. Swipe or tap either side to steer.">
+        Your browser needs HTML Canvas to play.
+      </canvas>
+      <div class="hud">
+        <div class="meter"><span>Fare meter</span><strong id="fare">₹0</strong></div>
+        <div class="meter best"><span>Best fare</span><strong id="best">₹0</strong></div>
+      </div>
+      <div id="notice" class="notice" aria-hidden="true"></div>
+      <div id="power" class="power" hidden></div>
+      <div id="overlay" class="overlay">
+        <div class="panel">
+          <h1 id="title">Night shift</h1>
+          <p id="message">Dodge traffic, collect coins and grab chai for a shield and a five-second boost.</p>
+          <button id="play" class="primary" type="button">Start ride</button>
+        </div>
+      </div>
+    </section>
+    <footer class="controls">
+      <button id="left" type="button" aria-label="Steer left" disabled>←</button>
+      <p><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd><span>Swipe or tap to steer</span></p>
+      <button id="right" type="button" aria-label="Steer right" disabled>→</button>
+    </footer>
+  </main>
+</body>
+</html>
